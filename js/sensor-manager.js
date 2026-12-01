@@ -57,6 +57,8 @@ export class SensorManager {
     // Estado del filtro pasa-bajas (LPF) para estimar gravedad cuando falta event.acceleration lineal
     this.gravityEstimate = { x: 0, y: 0, z: 9.81, initialized: false };
     this.accelerationSource = "none"; // "linear" | "lpf-gravity-removed" | "none"
+    this.hasNonZeroLinear = false;
+    this.accelSign = 1; // +1 estándar W3C/Android; -1 si iOS reporta gravedad invertida (-9.81)
 
     this._boundOrientation = (e) => this.handleDeviceOrientation(e);
     this._boundMotion = (e) => this.handleDeviceMotion(e);
@@ -131,6 +133,8 @@ export class SensorManager {
     this.staleNotified = false;
     this.gravityEstimate = { x: 0, y: 0, z: 9.81, initialized: false };
     this.latestRawAngles = { alpha: 0, beta: 0, gamma: 0, valid: false };
+    this.hasNonZeroLinear = false;
+    this.accelSign = 1;
 
     window.addEventListener("deviceorientation", this._boundOrientation, true);
     window.addEventListener("devicemotion", this._boundMotion, true);
@@ -239,22 +243,38 @@ export class SensorManager {
     let ay = null;
     let az = null;
 
-    if (
+    const linValid =
       lin &&
       Number.isFinite(lin.x) &&
       Number.isFinite(lin.y) &&
-      Number.isFinite(lin.z)
-    ) {
-      ax = lin.x;
-      ay = lin.y;
-      az = lin.z;
-      this.accelerationSource = "linear";
-    } else if (
+      Number.isFinite(lin.z);
+    const incValid =
       inc &&
       Number.isFinite(inc.x) &&
       Number.isFinite(inc.y) &&
-      Number.isFinite(inc.z)
-    ) {
+      Number.isFinite(inc.z);
+
+    // Detectar signo de plataforma (iOS Safari suele invertir la gravedad a -9.81 m/s²)
+    if (incValid && this.latestRawAngles.valid) {
+      const gProj = projectLinearAccelToWorldZ(inc, this.latestRawAngles);
+      if (gProj < -5.5) this.accelSign = -1;
+      else if (gProj > 5.5) this.accelSign = 1;
+    }
+
+    // Algunos teléfonos Android devuelven event.acceleration = {0,0,0} siempre;
+    // detectar ceros muertos y usar accelerationIncludingGravity con LPF real.
+    const linMagnitude = linValid ? Math.abs(lin.x) + Math.abs(lin.y) + Math.abs(lin.z) : 0;
+    if (linMagnitude > 0.02) {
+      this.hasNonZeroLinear = true;
+    }
+    const incHasGravity = incValid && Math.hypot(inc.x, inc.y, inc.z) > 3.0;
+
+    if (linValid && (this.hasNonZeroLinear || !incHasGravity)) {
+      ax = lin.x * this.accelSign;
+      ay = lin.y * this.accelSign;
+      az = lin.z * this.accelSign;
+      this.accelerationSource = "linear";
+    } else if (incValid) {
       // Estimación validada de gravedad mediante filtro pasa-bajas de primer orden (LPF)
       if (!this.gravityEstimate.initialized) {
         this.gravityEstimate = { x: inc.x, y: inc.y, z: inc.z, initialized: true };
@@ -264,9 +284,9 @@ export class SensorManager {
         this.gravityEstimate.y = k * this.gravityEstimate.y + (1 - k) * inc.y;
         this.gravityEstimate.z = k * this.gravityEstimate.z + (1 - k) * inc.z;
       }
-      ax = inc.x - this.gravityEstimate.x;
-      ay = inc.y - this.gravityEstimate.y;
-      az = inc.z - this.gravityEstimate.z;
+      ax = (inc.x - this.gravityEstimate.x) * this.accelSign;
+      ay = (inc.y - this.gravityEstimate.y) * this.accelSign;
+      az = (inc.z - this.gravityEstimate.z) * this.accelSign;
       this.accelerationSource = "lpf-gravity-removed";
     } else {
       return;

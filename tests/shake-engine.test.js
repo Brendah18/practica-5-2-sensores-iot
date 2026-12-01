@@ -30,14 +30,15 @@ export function getShakeEngineTests() {
         const reb1 = shake.processSample({ worldZ: -8.5, timestampMs: 1400 });
         assert.equal(reb1.triggeredCommand, null, "Bloqueo debe evitar doble conteo durante pulso");
 
-        // Fin del pulso simulado 700 ms (1160 + 700 = 1860) -> pasa a LOCKOUT hasta 2660 (1160 + 1500)
+        // Fin del pulso simulado 700 ms (1160 + 700 = 1860) -> pasa a LOCKOUT hasta 2560 (1160 + 1400) sin congelar orientación
         const endPulse = shake.processSample({ worldZ: 7.8, timestampMs: 1880 });
         assert.equal(endPulse.pulseJustEnded, true, "Debe señalar fin de pulso simulado de 700 ms");
         assert.equal(endPulse.state, "LOCKOUT");
-        assert.equal(endPulse.triggeredCommand, null, "No debe re-disparar en bloqueo 1500 ms");
+        assert.equal(endPulse.suspendOrientation, false, "LOCKOUT no debe congelar inclinaciones tras terminar el pulso");
+        assert.equal(endPulse.triggeredCommand, null, "No debe re-disparar en bloqueo 1400 ms");
 
-        // Tras 1500 ms (t=2700) vuelve a IDLE limpio
-        const ready = shake.processSample({ worldZ: 0.2, timestampMs: 2700 });
+        // Tras 1400 ms (t=2600) vuelve a IDLE limpio
+        const ready = shake.processSample({ worldZ: 0.2, timestampMs: 2600 });
         assert.equal(ready.state, "IDLE");
         assert.equal(ready.suspendOrientation, false);
       },
@@ -54,17 +55,17 @@ export function getShakeEngineTests() {
       },
     },
     {
-      name: "Rechaza golpe <70 ms, pico sin frenado (>380 ms) y lecturas inválidas",
+      name: "Rechaza golpe <60 ms, pico sin frenado (>420 ms) y lecturas inválidas",
       fn: (assert) => {
         const shake = new ShakeEngine();
 
-        // Golpe demasiado corto (< 70 ms): no debe confirmar
+        // Golpe demasiado corto (< 60 ms): no debe confirmar
         shake.processSample({ worldZ: 6.5, timestampMs: 100 });
         const tooFast = shake.processSample({ worldZ: -4.5, timestampMs: 140 });
-        assert.equal(tooFast.triggeredCommand, null, "Frenado <70 ms no debe disparar");
+        assert.equal(tooFast.triggeredCommand, null, "Frenado <60 ms no debe disparar");
 
-        // Expirar ventana > 380 ms sin frenado válido -> vuelve a IDLE sin disparar
-        const expired = shake.processSample({ worldZ: 0.4, timestampMs: 520 });
+        // Expirar ventana > 420 ms sin frenado válido -> vuelve a IDLE sin disparar
+        const expired = shake.processSample({ worldZ: 0.4, timestampMs: 560 });
         assert.equal(expired.state, "IDLE");
         assert.equal(expired.triggeredCommand, null);
 

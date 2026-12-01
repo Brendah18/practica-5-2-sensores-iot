@@ -73,6 +73,7 @@ class SensorIoTApp {
 
     this.latestOrientationRaw = null;
     this.autoCalibratedHardware = false;
+    this.hardwareStartTs = 0;
     this.desktopSimActive = false;
     this.desktopSimTimer = null;
     this.simState = { alpha: 0, beta: 0, gamma: 0 };
@@ -110,11 +111,11 @@ class SensorIoTApp {
       this.controller.setSensorHealth(true);
     }
 
-    // Auto-calibración neutral inicial al recibir la 1.ª lectura válida del teléfono real:
-    // centra α, β, γ en 0.0° de inmediato para que la brújula no bloquee el armado ni dispare giros solos.
+    // Auto-calibración neutral inicial tras 350 ms de estabilización (ignora el toque al activar sensores)
     if (
       sample.source === "hardware" &&
       !this.autoCalibratedHardware &&
+      performance.now() - this.hardwareStartTs >= 350 &&
       Number.isFinite(sample.alpha) &&
       Number.isFinite(sample.beta) &&
       Number.isFinite(sample.gamma)
@@ -125,7 +126,7 @@ class SensorIoTApp {
         this.ui.updateCalibrationStatus(calRes.calibration);
         this.ui.log(
           "success",
-          "Auto-calibración neutral inicial aplicada (0.0°, 0.0°, 0.0°). Ya puedes armar el control."
+          "Postura neutral auto-calibrada (0.0°, 0.0°, 0.0°). Puedes re-centrar en cualquier momento con Calibrar (C)."
         );
       }
     }
@@ -144,6 +145,11 @@ class SensorIoTApp {
       worldZ: motion.worldZ,
       timestampMs: motion.timestampMs,
     });
+    // Al finalizar el pulso de sacudida vertical, recentrar solo alpha para que un giro leve de muñeca
+    // no bloquee el regreso a neutral ni los siguientes movimientos de inclinación.
+    if (shakeRes.pulseJustEnded && motion.source === "hardware") {
+      this.orientationEngine.recenterAlphaOnly();
+    }
     this.ui.renderMotion(motion, shakeRes);
     this.controller.processShake(shakeRes, motion.timestampMs);
     this.ui.renderConfirmAndGrid(
@@ -297,6 +303,7 @@ class SensorIoTApp {
     this.ui.el.btnStartSensors?.addEventListener("click", async () => {
       this.stopDesktopSimulator();
       this.autoCalibratedHardware = false;
+      this.hardwareStartTs = performance.now();
       this.orientationEngine.resetFilter();
       const res = await this.sensorManager.start();
       if (res.ok) {
@@ -370,9 +377,20 @@ class SensorIoTApp {
       window.addEventListener("blur", releaseHold);
     }
 
-    // Armado explícito manos libres (facilita rotar cabina α y sacudir pala ↑↓ en teléfono real sin soltar el pulgar)
+    // Armado explícito manos libres: al armar desde teléfono real, centra primero la postura cómoda actual
+    // como NEUTRAL (0.0°, 0.0°, 0.0°) para que la deriva de brújula nunca bloquee el armado ni los 9 gestos.
     this.ui.el.btnContinuousArm?.addEventListener("click", () => {
       const nextArm = !(this.controller.armed && this.controller.continuousArm);
+      if (nextArm && this.latestOrientationRaw && this.latestOrientationRaw.source === "hardware") {
+        const calRes = this.orientationEngine.calibrate(this.latestOrientationRaw);
+        if (calRes.ok) {
+          this.autoCalibratedHardware = true;
+          this.ui.updateCalibrationStatus(calRes.calibration);
+          const reEval = this.orientationEngine.evaluate(this.latestOrientationRaw);
+          this.ui.renderOrientation(reEval);
+          this.controller.processOrientation(reEval, performance.now());
+        }
+      }
       this.controller.setContinuousArm(nextArm);
     });
 
@@ -470,22 +488,22 @@ class SensorIoTApp {
       this.orientationEngine.resetFilter();
       this.orientationEngine.calibrate({ alpha: 359, beta: 0, gamma: 0 });
       this.ui.updateCalibrationStatus(this.orientationEngine.getCalibration());
-      this.simState = { alpha: 31, beta: 0, gamma: 0 };
-      if (this.ui.el.simAlpha) this.ui.el.simAlpha.value = "31";
-      if (this.ui.el.simAlphaVal) this.ui.el.simAlphaVal.textContent = "31°";
-      this.ui.log("info", "[SIM LOCAL] Prueba circular: calibrado en 359° y girado a 31° (Δα = +32° sin salto de 328°).");
+      this.simState = { alpha: 33, beta: 0, gamma: 0 };
+      if (this.ui.el.simAlpha) this.ui.el.simAlpha.value = "33";
+      if (this.ui.el.simAlphaVal) this.ui.el.simAlphaVal.textContent = "33°";
+      this.ui.log("info", "[SIM LOCAL] Prueba circular: calibrado en 359° y girado a 33° (Δα = +34° sin salto de 326°).");
     });
 
     this.ui.el.simBtnShakeUp?.addEventListener("click", () => this.injectSimulatedShake("UP"));
     this.ui.el.simBtnShakeDown?.addEventListener("click", () => this.injectSimulatedShake("DOWN"));
     this.ui.el.simBtnConflict?.addEventListener("click", () => {
       if (!this.ensureDesktopSimulatorLoop()) return;
-      this.simState = { alpha: 0, beta: -36, gamma: 36 };
-      if (this.ui.el.simBeta) this.ui.el.simBeta.value = "-36";
-      if (this.ui.el.simGamma) this.ui.el.simGamma.value = "36";
-      if (this.ui.el.simBetaVal) this.ui.el.simBetaVal.textContent = "-36°";
-      if (this.ui.el.simGammaVal) this.ui.el.simGammaVal.textContent = "36°";
-      this.ui.log("warn", "[SIM LOCAL] Inyectando conflicto simultáneo β=-36° y γ=+36° -> debe disparar DETENER.");
+      this.simState = { alpha: 0, beta: -38, gamma: 38 };
+      if (this.ui.el.simBeta) this.ui.el.simBeta.value = "-38";
+      if (this.ui.el.simGamma) this.ui.el.simGamma.value = "38";
+      if (this.ui.el.simBetaVal) this.ui.el.simBetaVal.textContent = "-38°";
+      if (this.ui.el.simGammaVal) this.ui.el.simGammaVal.textContent = "38°";
+      this.ui.log("warn", "[SIM LOCAL] Inyectando conflicto simultáneo β=-38° y γ=+38° -> debe disparar DETENER.");
     });
     this.ui.el.simBtnStale?.addEventListener("click", () => {
       this.stopDesktopSimulator();

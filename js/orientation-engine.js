@@ -132,7 +132,8 @@ export class OrientationEngine {
   }
 
   /**
-   * Captura la postura neutral actual del teléfono como referencia (0°, 0°, 0° relativo).
+   * Captura la postura neutral actual del teléfono como referencia (0°, 0°, 0° relativo)
+   * y sincroniza el filtro EMA al instante para evitar rezago al armar.
    */
   calibrate(sample) {
     if (
@@ -144,16 +145,35 @@ export class OrientationEngine {
       return { ok: false, reason: "Lectura de orientación inválida o ausente para calibrar." };
     }
 
-    const base = this.filtered || sample;
+    let a = sample.alpha;
+    let b = sample.beta;
+    let g = sample.gamma;
+    if (Math.abs(g) > 90) {
+      a = (a + 180) % 360;
+      b = b >= 0 ? 180 - b : -180 - b;
+      g = g > 0 ? g - 180 : g + 180;
+    }
+    const normAlpha = ((a % 360) + 360) % 360;
+
+    this.filtered = { alpha: normAlpha, beta: b, gamma: g };
     this.calibration = {
       calibrated: true,
-      alpha0: ((base.alpha % 360) + 360) % 360,
-      beta0: base.beta,
-      gamma0: base.gamma,
+      alpha0: normAlpha,
+      beta0: b,
+      gamma0: g,
     };
     this.prevCommand = null;
 
     return { ok: true, calibration: this.getCalibration() };
+  }
+
+  /**
+   * Recentra únicamente el rumbo horizontal (alpha0) tras una sacudida vertical para que
+   * un giro leve de muñeca al sacudir no bloquee el regreso a postura neutral.
+   */
+  recenterAlphaOnly() {
+    if (!this.calibration.calibrated || !this.filtered) return;
+    this.calibration.alpha0 = ((this.filtered.alpha % 360) + 360) % 360;
   }
 
   /**
@@ -180,19 +200,29 @@ export class OrientationEngine {
       };
     }
 
+    // 0. Desenvolver salto de gimbal W3C cuando el celular pasa de vertical (|gamma| > 90°)
+    let inAlpha = sample.alpha;
+    let inBeta = sample.beta;
+    let inGamma = sample.gamma;
+    if (Math.abs(inGamma) > 90) {
+      inAlpha = (inAlpha + 180) % 360;
+      inBeta = inBeta >= 0 ? 180 - inBeta : -180 - inBeta;
+      inGamma = inGamma > 0 ? inGamma - 180 : inGamma + 180;
+    }
+
     // 1. Filtro EMA contra ruido (diferencia circular para alpha en el cruce 359°/0°)
     const k = this.config.emaAlpha;
     if (!this.filtered) {
       this.filtered = {
-        alpha: ((sample.alpha % 360) + 360) % 360,
-        beta: sample.beta,
-        gamma: sample.gamma,
+        alpha: ((inAlpha % 360) + 360) % 360,
+        beta: inBeta,
+        gamma: inGamma,
       };
     } else {
-      const dAlpha = circularAngleDeltaDeg(sample.alpha, this.filtered.alpha);
+      const dAlpha = circularAngleDeltaDeg(inAlpha, this.filtered.alpha);
       this.filtered.alpha = (((this.filtered.alpha + k * dAlpha) % 360) + 360) % 360;
-      this.filtered.beta = this.filtered.beta + k * (sample.beta - this.filtered.beta);
-      this.filtered.gamma = this.filtered.gamma + k * (sample.gamma - this.filtered.gamma);
+      this.filtered.beta = this.filtered.beta + k * (inBeta - this.filtered.beta);
+      this.filtered.gamma = this.filtered.gamma + k * (inGamma - this.filtered.gamma);
     }
 
     // 2. Deltas relativos respecto a la postura neutral calibrada (con verificación de signo)
@@ -284,14 +314,38 @@ export class OrientationEngine {
       });
     }
 
-    // 4. Manejo inteligente de 2+ ejes: si uno domina claramente, elegir el dominante para evitar cortes;
-    //    si ambos están fuertemente inclinados en magnitudes similares -> CONFLICTO => DETENER.
+    // 4. Manejo inteligente de 2+ ejes en teléfono real:
+    //    - Al sostener el celular inclinado (~35°–65°), inclinar a los lados (GAMMA) o rotar cabina (ALPHA)
+    //      acopla ambos ejes físicamente; entre GAMMA y ALPHA se elige siempre el eje dominante (o el ya enclavado)
+    //      para no bloquear jamás los movimientos 03/04 ni 05/06.
+    //    - Conflicto real => DETENER inmediato cuando BETA compite fuerte contra otro eje con magnitud similar.
     if (activeAxes.length > 1) {
       activeAxes.sort((a, b) => b.excess - a.excess);
       const first = activeAxes[0];
       const second = activeAxes[1];
-      const isClearDominant = first.excess >= second.excess * 1.45 + 5;
 
+      const onlyGammaAndAlpha =
+        activeAxes.length === 2 &&
+        ((first.axis === "GAMMA" && second.axis === "ALPHA") ||
+          (first.axis === "ALPHA" && second.axis === "GAMMA"));
+
+      if (onlyGammaAndAlpha) {
+        const latched = activeAxes.find((a) => a.command === this.prevCommand);
+        const winner = latched && first.excess - latched.excess < 12 ? latched : first;
+        this.prevCommand = winner.command;
+        return {
+          command: winner.command,
+          status: "ACTIVE",
+          priorityImmediate: false,
+          isNeutral: false,
+          gestureLabel: winner.label,
+          reason: winner.label,
+          raw,
+          relative,
+        };
+      }
+
+      const isClearDominant = first.excess >= second.excess * 1.35 + 6;
       if (!isClearDominant) {
         const names = activeAxes.map((a) => a.command).join(" + ");
         this.prevCommand = "DETENER";

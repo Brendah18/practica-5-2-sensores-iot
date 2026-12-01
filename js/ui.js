@@ -413,7 +413,7 @@ export class UiController {
     if (this.el.lblContinuousArm) {
       this.el.lblContinuousArm.textContent = snap.armed && snap.continuousArm
         ? "MANOS LIBRES ACTIVO · TOCA PARA DESARMAR Y DETENER"
-        : "ARMAR MANOS LIBRES (para rotar cabina α y sacudir pala ↑↓)";
+        : "CALIBRAR AQUÍ Y ARMAR MANOS LIBRES (9 movimientos)";
     }
 
     if (this.el.badgeSystemState) {

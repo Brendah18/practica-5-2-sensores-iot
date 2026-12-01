@@ -121,7 +121,7 @@ export class ShakeEngine {
         triggeredCommand: null,
         activeCommand: this.activeCommand,
         pulseJustEnded,
-        suspendOrientation: this.state !== "IDLE",
+        suspendOrientation: this.state === "PULSE_ACTIVE",
         worldZ,
         detail: pulseJustEnded
           ? `Pulso simulado (${cfg.pulseDurationMs} ms) finalizado · bloqueo anti-rebote activo`
@@ -141,7 +141,7 @@ export class ShakeEngine {
           triggeredCommand: null,
           activeCommand: null,
           pulseJustEnded: false,
-          suspendOrientation: true,
+          suspendOrientation: false,
           worldZ,
           detail: `Bloqueo anti-doble-conteo (${Math.round(sinceTrigger)}/${cfg.lockoutMs} ms)`,
         };

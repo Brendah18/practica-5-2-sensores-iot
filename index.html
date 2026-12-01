@@ -250,7 +250,7 @@
               <div class="col-12">
                 <button id="btn-continuous-arm" type="button" class="btn btn-arm-handsfree w-100 py-2" aria-pressed="false">
                   <i class="bi bi-shield-check me-2"></i>
-                  <span id="lbl-continuous-arm">ARMAR MANOS LIBRES (para rotar cabina α y sacudir pala ↑↓)</span>
+                  <span id="lbl-continuous-arm">CALIBRAR AQUÍ Y ARMAR MANOS LIBRES (9 movimientos)</span>
                 </button>
               </div>
             </div>
@@ -337,6 +337,10 @@
             <span class="badge badge-pastel-mint rounded-pill">9 acciones exactas</span>
           </div>
           <div class="p-3">
+            <div class="small text-muted mb-2" style="font-size: 0.74rem;">
+              <i class="bi bi-hand-index-thumb me-1" style="color: #ec4899;"></i>
+              Sostén el celular inclinado suave (~30°–45°), pulsa <strong>Calibrar y Armar</strong> y mantén cada gesto <strong>0.6 s</strong> (sacudidas ↑/↓ firmes).
+            </div>
             <div id="movement-visual-grid" class="movement-grid" aria-label="Guía visual interactiva de los 9 movimientos del teléfono"></div>
           </div>
         </section>
@@ -390,33 +394,33 @@
                 <div class="row g-2">
                   <div class="col-6">
                     <label for="range-track-dz" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Zona muerta orugas</span><span id="val-track-dz" style="color: #be185d;">22°</span>
+                      <span>Zona muerta orugas</span><span id="val-track-dz" style="color: #be185d;">24°</span>
                     </label>
-                    <input id="range-track-dz" type="range" class="form-range" min="10" max="34" step="1" value="22" />
+                    <input id="range-track-dz" type="range" class="form-range" min="10" max="35" step="1" value="24" />
                   </div>
                   <div class="col-6">
                     <label for="range-cabin-dz" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Zona muerta cabina</span><span id="val-cabin-dz" style="color: #7e22ce;">28°</span>
+                      <span>Zona muerta cabina</span><span id="val-cabin-dz" style="color: #7e22ce;">30°</span>
                     </label>
-                    <input id="range-cabin-dz" type="range" class="form-range" min="14" max="44" step="1" value="28" />
+                    <input id="range-cabin-dz" type="range" class="form-range" min="14" max="45" step="1" value="30" />
                   </div>
                   <div class="col-6">
                     <label for="range-stable-ms" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Estabilidad gesto</span><span id="val-stable-ms" style="color: #be185d;">550 ms</span>
+                      <span>Estabilidad gesto</span><span id="val-stable-ms" style="color: #be185d;">600 ms</span>
                     </label>
-                    <input id="range-stable-ms" type="range" class="form-range" min="150" max="900" step="25" value="550" />
+                    <input id="range-stable-ms" type="range" class="form-range" min="150" max="900" step="25" value="600" />
                   </div>
                   <div class="col-6">
                     <label for="range-shake-ms2" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Umbral sacudida</span><span id="val-shake-ms2" class="text-success">4.8 m/s²</span>
+                      <span>Umbral sacudida</span><span id="val-shake-ms2" class="text-success">4.5 m/s²</span>
                     </label>
-                    <input id="range-shake-ms2" type="range" class="form-range" min="3.0" max="10.0" step="0.2" value="4.8" />
+                    <input id="range-shake-ms2" type="range" class="form-range" min="3.0" max="10.0" step="0.2" value="4.5" />
                   </div>
                   <div class="col-6">
                     <label for="range-lockout-ms" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Bloqueo sacudida</span><span id="val-lockout-ms" class="text-secondary">1500 ms</span>
+                      <span>Bloqueo sacudida</span><span id="val-lockout-ms" class="text-secondary">1400 ms</span>
                     </label>
-                    <input id="range-lockout-ms" type="range" class="form-range" min="600" max="2000" step="50" value="1500" />
+                    <input id="range-lockout-ms" type="range" class="form-range" min="600" max="2000" step="50" value="1400" />
                   </div>
                   <div class="col-6">
                     <label for="range-pulse-ms" class="form-label small fw-bold d-flex justify-content-between mb-0">
@@ -472,7 +476,7 @@
                 </div>
                 <div class="d-flex flex-wrap gap-1">
                   <button id="sim-btn-neutral" type="button" class="btn btn-xs btn-kawaii-soft py-1 px-2 small">Neutral (0°)</button>
-                  <button id="sim-btn-wrap" type="button" class="btn btn-xs btn-kawaii-soft py-1 px-2 small">Cruce α 359°→31°</button>
+                  <button id="sim-btn-wrap" type="button" class="btn btn-xs btn-kawaii-soft py-1 px-2 small">Cruce α 359°→33°</button>
                   <button id="sim-btn-shake-up" type="button" class="btn btn-xs btn-outline-success rounded-pill py-1 px-2 small fw-bold">↑ Sacudida Arriba (07)</button>
                   <button id="sim-btn-shake-down" type="button" class="btn btn-xs btn-outline-primary rounded-pill py-1 px-2 small fw-bold">↓ Sacudida Abajo (08)</button>
                   <button id="sim-btn-conflict" type="button" class="btn btn-xs btn-warning rounded-pill py-1 px-2 small fw-bold">Conflicto → STOP</button>
