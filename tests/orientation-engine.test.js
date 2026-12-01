@@ -45,62 +45,69 @@ export function getOrientationEngineTests() {
       },
     },
     {
-      name: "Orugas (beta/gamma 01–04) con histéresis e inversión de signos verificable",
+      name: "Orugas (beta/gamma 01–04) con zona muerta tranquila 18°, histéresis e inversión de signos",
       fn: (assert) => {
         const engine = new OrientationEngine({ emaAlpha: 1.0 });
         engine.calibrate({ alpha: 0, beta: 30, gamma: 0 });
 
-        assert.equal(engine.evaluate({ alpha: 0, beta: 18, gamma: 0 }).command, "ADELANTE", "Δβ = -12° => 01 ADELANTE");
-        assert.equal(engine.evaluate({ alpha: 0, beta: 22, gamma: 0 }).command, "ADELANTE", "Histéresis debe mantener en Δβ = -8°");
-        assert.equal(engine.evaluate({ alpha: 0, beta: 26, gamma: 0 }).status, "NEUTRAL", "Δβ = -4° vuelve a NEUTRAL");
+        // Movimiento leve de 12° permanece en NEUTRAL (menos sensible)
+        assert.equal(engine.evaluate({ alpha: 0, beta: 18, gamma: 0 }).status, "NEUTRAL", "Δβ = -12° queda en zona muerta 18°");
+        // Inclinación clara -22° => 01 ADELANTE
+        assert.equal(engine.evaluate({ alpha: 0, beta: 8, gamma: 0 }).command, "ADELANTE", "Δβ = -22° => 01 ADELANTE");
+        // Histéresis mantiene en -13° (entre 11° y 18°)
+        assert.equal(engine.evaluate({ alpha: 0, beta: 17, gamma: 0 }).command, "ADELANTE", "Histéresis debe mantener en Δβ = -13°");
+        // Regresa a NEUTRAL en -6°
+        assert.equal(engine.evaluate({ alpha: 0, beta: 24, gamma: 0 }).status, "NEUTRAL", "Δβ = -6° vuelve a NEUTRAL");
 
-        assert.equal(engine.evaluate({ alpha: 0, beta: 44, gamma: 0 }).command, "ATRAS", "Δβ = +14° => 02 ATRAS");
-        assert.equal(engine.evaluate({ alpha: 0, beta: 30, gamma: -14 }).command, "GIRAR_IZQUIERDA", "Δγ = -14° => 03 GIRAR_IZQUIERDA");
-        assert.equal(engine.evaluate({ alpha: 0, beta: 30, gamma: 14 }).command, "GIRAR_DERECHA", "Δγ = +14° => 04 GIRAR_DERECHA");
+        assert.equal(engine.evaluate({ alpha: 0, beta: 52, gamma: 0 }).command, "ATRAS", "Δβ = +22° => 02 ATRAS");
+        assert.equal(engine.evaluate({ alpha: 0, beta: 30, gamma: -22 }).command, "GIRAR_IZQUIERDA", "Δγ = -22° => 03 GIRAR_IZQUIERDA");
+        assert.equal(engine.evaluate({ alpha: 0, beta: 30, gamma: 22 }).command, "GIRAR_DERECHA", "Δγ = +22° => 04 GIRAR_DERECHA");
 
         // Verificación de signo invertido en beta
         engine.updateConfig({ invertBeta: true });
-        assert.equal(engine.evaluate({ alpha: 0, beta: 44, gamma: 0 }).command, "ADELANTE", "Con invertBeta=true, +14° invierte a ADELANTE");
+        assert.equal(engine.evaluate({ alpha: 0, beta: 52, gamma: 0 }).command, "ADELANTE", "Con invertBeta=true, +22° invierte a ADELANTE");
       },
     },
     {
       name: "Cabina (alpha 05–06) cruzando 359°/0° sin saltos y función pura evaluateOrientationPure",
       fn: (assert) => {
         const leftWrap = evaluateOrientationPure(
-          { alpha: 17, beta: 0, gamma: 0 },
+          { alpha: 27, beta: 0, gamma: 0 },
           { calibration: { calibrated: true, alpha0: 359, beta0: 0, gamma0: 0 } }
         );
-        assert.equal(leftWrap.command, "MOVER_IZQUIERDA", "359° -> 17° (+18° >= 15°) => 05 MOVER_IZQUIERDA");
+        assert.equal(leftWrap.command, "MOVER_IZQUIERDA", "359° -> 27° (+28° >= 25°) => 05 MOVER_IZQUIERDA");
 
         const rightWrap = evaluateOrientationPure(
-          { alpha: 342, beta: 0, gamma: 0 },
+          { alpha: 332, beta: 0, gamma: 0 },
           { calibration: { calibrated: true, alpha0: 1, beta0: 0, gamma0: 0 } }
         );
-        assert.equal(rightWrap.command, "MOVER_DERECHA", "1° -> 342° (-19° <= -15°) => 06 MOVER_DERECHA");
+        assert.equal(rightWrap.command, "MOVER_DERECHA", "1° -> 332° (-29° <= -25°) => 06 MOVER_DERECHA");
       },
     },
     {
-      name: "Normalización de pantalla (90°/270°), proyección al eje vertical del mundo (+Z), conflictos y ausencia de datos",
+      name: "Normalización de pantalla, proyección mundo +Z, eje dominante vs conflicto real y ausencia de datos",
       fn: (assert) => {
         const land90 = normalizeScreenTilt(20, -10, 90);
         assert.equal(land90.beta, 10);
         assert.equal(land90.gamma, 20);
 
-        // Teléfono plano (β=0, γ=0): a_world_z = az
         assert.approx(projectLinearAccelToWorldZ({ x: 0, y: 0, z: 6.5 }, { beta: 0, gamma: 0 }), 6.5, 0.01);
-        // Teléfono vertical portrait (β=90°, γ=0): a_world_z = ay
         assert.approx(projectLinearAccelToWorldZ({ x: 0, y: 6.5, z: 0 }, { beta: 90, gamma: 0 }), 6.5, 0.01);
 
         const engine = new OrientationEngine({ emaAlpha: 1.0 });
         engine.calibrate({ alpha: 0, beta: 0, gamma: 0 });
 
-        // Conflicto multi-eje (beta + gamma simultáneos) => DETENER inmediato
-        const conflict = engine.evaluate({ alpha: 0, beta: -18, gamma: 18 });
+        // Eje claramente dominante (β = -36° y pequeño giro accidental γ = +19°) => mantiene ADELANTE sin cortes
+        const dominant = engine.evaluate({ alpha: 0, beta: -36, gamma: 19 });
+        assert.equal(dominant.status, "ACTIVE");
+        assert.equal(dominant.command, "ADELANTE");
+
+        // Conflicto real (dos ejes igual de fuertes: β = -32° y γ = +32°) => DETENER inmediato
+        const conflict = engine.evaluate({ alpha: 0, beta: -32, gamma: 32 });
         assert.equal(conflict.status, "CONFLICT");
         assert.equal(conflict.command, "DETENER");
         assert.equal(conflict.priorityImmediate, true);
 
-        // Ausencia de datos / valores null => NO_DATA
         const noData = engine.evaluate({ alpha: null, beta: null, gamma: null });
         assert.equal(noData.status, "NO_DATA");
         assert.equal(noData.command, null);

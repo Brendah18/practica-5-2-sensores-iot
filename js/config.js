@@ -80,31 +80,34 @@ export const KNOWN_WS_EVENTS = Object.freeze([
  * Nota: `origen` en EjecutarMovimientoRequest tiene max_length = 30 en app/models/schemas.py.
  */
 export const SENSOR_DEFAULTS = Object.freeze({
-  // Orientación (grados relativos respecto a calibración neutral)
-  TRACK_DEADZONE_DEG: 10,       // Orugas (beta / gamma) zona muerta inicial 10°
-  TRACK_EXIT_DEG: 7,            // Histéresis salida orugas
-  CABIN_DEADZONE_DEG: 15,       // Cabina (alpha circular) zona muerta inicial 15°
-  CABIN_EXIT_DEG: 11,           // Histéresis salida cabina
-  ORIENTATION_EMA_ALPHA: 0.35,  // Suavizado exponencial contra ruido de sensor
+  // Orientación más tranquila y menos sensible (ajustable en UI)
+  TRACK_DEADZONE_DEG: 18,       // Orugas (beta / gamma) zona muerta tranquila 18°
+  TRACK_EXIT_DEG: 11,           // Histéresis salida orugas
+  CABIN_DEADZONE_DEG: 25,       // Cabina (alpha circular) zona muerta tranquila 25°
+  CABIN_EXIT_DEG: 16,           // Histéresis salida cabina
+  ORIENTATION_EMA_ALPHA: 0.22,  // Filtro EMA más suave contra temblor de mano
+  CONFLICT_MARGIN_DEG: 10,      // Solo conflicto si dos ejes están fuertemente inclinados a la vez
   INVERT_BETA: false,           // Verificación de signos en teléfono real
   INVERT_GAMMA: false,
   INVERT_ALPHA: false,
 
-  // Sacudida vertical (aceleración lineal proyectada al eje vertical del mundo)
-  SHAKE_THRESHOLD_MS2: 5.0,     // Umbral inicial 5 m/s²
-  SHAKE_BRAKE_RATIO: 0.45,      // Frenado opuesto mínimo (45% del umbral = 2.25 m/s²)
+  // Sacudida vertical más firme y controlada (sin falsos disparos)
+  SHAKE_THRESHOLD_MS2: 6.5,     // Umbral firme 6.5 m/s² (ajustable desde 3.0)
+  SHAKE_BRAKE_RATIO: 0.45,      // Frenado opuesto mínimo (45% del umbral)
   SHAKE_WINDOW_MIN_MS: 100,     // Ventana de frenado mínima 100 ms
   SHAKE_WINDOW_MAX_MS: 300,     // Ventana de frenado máxima 300 ms
-  SHAKE_LOCKOUT_MS: 800,        // Bloqueo anti-doble-conteo 800 ms
-  SHAKE_PULSE_MS: 500,          // Pulso simulado 500 ms (en hardware futuro lo temporiza el MCU)
-  GRAVITY_LPF_ALPHA: 0.85,      // Filtro pasa-bajas para estimación de gravedad cuando falta acceleration lineal
+  SHAKE_LOCKOUT_MS: 1200,       // Bloqueo anti-doble-conteo 1200 ms (WSS tranquilo)
+  SHAKE_PULSE_MS: 600,          // Pulso simulado 600 ms
+  GRAVITY_LPF_ALPHA: 0.86,      // Filtro pasa-bajas para estimar gravedad
 });
 
 export const SAFETY_DEFAULTS = Object.freeze({
   ORIGIN_TAG: "SENSORES-5.2",
   ORIGIN_STOP_TAG: "PRIORIDAD-DETENER",
-  STABLE_CONFIRM_MS: 250,       // Estabilidad inicial 250 ms ajustable
-  SENSOR_STALE_MS: 700,         // Datos atrasados / ausencia de eventos > 700 ms => STOP
+  STABLE_CONFIRM_MS: 450,       // Sostener gesto 450 ms antes de enviar (WSS tranquilo)
+  NEUTRAL_STOP_DEBOUNCE_MS: 220,// Regreso estable a neutral 220 ms antes de enviar DETENER
+  MIN_DISPATCH_GAP_MS: 650,     // Pausa mínima entre cambios de comando en WSS (STOP prioritario = 0 ms)
+  SENSOR_STALE_MS: 750,         // Datos atrasados / ausencia > 750 ms => STOP
   FETCH_TIMEOUT_MS: 8000,
   HEALTH_POLL_INTERVAL_MS: 12000,
   WS_INITIAL_RECONNECT_MS: 1500,

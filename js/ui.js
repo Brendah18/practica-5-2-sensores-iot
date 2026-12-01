@@ -64,6 +64,10 @@ export class UiController {
       valAx: document.getElementById("val-ax"),
       valAy: document.getElementById("val-ay"),
       valAz: document.getElementById("val-az"),
+      lblConfirmTitle: document.getElementById("lbl-confirm-title"),
+      lblConfirmPct: document.getElementById("lbl-confirm-pct"),
+      barConfirmFill: document.getElementById("bar-confirm-fill"),
+      movementGrid: document.getElementById("movement-visual-grid"),
 
       // Controles de operación segura
       btnStartSensors: document.getElementById("btn-start-sensors"),
@@ -461,6 +465,104 @@ export class UiController {
         const idTxt = snap.lastWsEvent.id_comando !== null ? `ID #${snap.lastWsEvent.id_comando}` : "ID --";
         const origTxt = snap.lastWsEvent.origen ? ` · origen: ${snap.lastWsEvent.origen}` : "";
         this.el.stageWsDetail.textContent = `${idTxt}${origTxt} · ${snap.lastWsEvent.physicalDisclaimer}`;
+      }
+    }
+
+    this.renderConfirmAndGrid(snap);
+  }
+
+  /**
+   * Construye la guía visual 3x3 de los 9 movimientos exactos de la imagen (sin innerHTML).
+   */
+  initMovementGrid(cards) {
+    if (!this.el.movementGrid || !Array.isArray(cards)) return;
+    this.moveCardMap = new Map();
+    while (this.el.movementGrid.firstChild) {
+      this.el.movementGrid.removeChild(this.el.movementGrid.firstChild);
+    }
+
+    for (const item of cards) {
+      const card = document.createElement("div");
+      card.className = "move-card";
+      card.setAttribute("data-move-cmd", item.command);
+
+      const top = document.createElement("div");
+      top.className = "move-card-top";
+
+      const em = document.createElement("span");
+      em.className = "move-card-emoji";
+      em.textContent = item.emoji;
+
+      const code = document.createElement("span");
+      code.className = "move-card-code";
+      code.textContent = item.id;
+
+      top.appendChild(em);
+      top.appendChild(code);
+
+      const title = document.createElement("div");
+      title.className = "move-card-title";
+      title.textContent = item.title;
+
+      const move = document.createElement("div");
+      move.className = "move-card-move";
+      move.textContent = item.move;
+
+      const sensor = document.createElement("span");
+      sensor.className = "move-card-sensor";
+      sensor.textContent = item.sensor;
+
+      card.appendChild(top);
+      card.appendChild(title);
+      card.appendChild(move);
+      card.appendChild(sensor);
+
+      this.el.movementGrid.appendChild(card);
+      this.moveCardMap.set(item.command, card);
+    }
+  }
+
+  /**
+   * Actualiza la barra de progreso de estabilidad (450 ms) e ilumina en vivo la tarjeta correspondiente.
+   */
+  renderConfirmAndGrid(snap, detectedCmd = null) {
+    if (!snap) return;
+    const prog = snap.confirmProgress || { active: false, percent: 0, command: null };
+    const activeCmd = snap.activeCommand;
+
+    if (this.el.lblConfirmTitle) {
+      if (prog.active && prog.command) {
+        this.el.lblConfirmTitle.textContent = `Confirmando: ${prog.command}... (${prog.elapsedMs}/${prog.thresholdMs} ms)`;
+      } else if (activeCmd && activeCmd !== "DETENER") {
+        this.el.lblConfirmTitle.textContent = `ACTIVO: ${activeCmd}`;
+      } else {
+        this.el.lblConfirmTitle.textContent = snap.armed
+          ? "Armado · En posición neutral (DETENER)"
+          : "En espera · Posición neutral";
+      }
+    }
+
+    const pct = prog.active ? prog.percent : activeCmd && activeCmd !== "DETENER" ? 100 : 0;
+    if (this.el.lblConfirmPct) {
+      this.el.lblConfirmPct.textContent = prog.active
+        ? `${pct}%`
+        : activeCmd && activeCmd !== "DETENER"
+          ? "ACTIVO"
+          : "0%";
+    }
+    if (this.el.barConfirmFill) {
+      this.el.barConfirmFill.style.width = `${pct}%`;
+      this.el.barConfirmFill.classList.toggle("is-active", !prog.active && Boolean(activeCmd && activeCmd !== "DETENER"));
+    }
+
+    if (this.moveCardMap) {
+      for (const [cmd, el] of this.moveCardMap.entries()) {
+        const isConfirm = Boolean(prog.active && prog.command === cmd) || (detectedCmd === cmd && activeCmd !== cmd);
+        const isAct = activeCmd === cmd && cmd !== "DETENER";
+        const isStop = cmd === "DETENER" && (!activeCmd || activeCmd === "DETENER");
+        el.classList.toggle("is-confirming", isConfirm && !isAct);
+        el.classList.toggle("is-active", isAct);
+        el.classList.toggle("is-stop-active", isStop);
       }
     }
   }

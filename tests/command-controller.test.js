@@ -46,7 +46,7 @@ export function getCommandControllerTests() {
       },
     },
     {
-      name: "Estabilidad 250 ms anti-ráfagas y liberación de habilitación mantenida => DETENER inmediato",
+      name: "Estabilidad 450 ms tranquila, pausa WSS 650 ms, anti-ráfagas y soltar habilitación => DETENER inmediato",
       fn: (assert) => {
         const sent = [];
         const ctrl = new CommandController({
@@ -61,21 +61,21 @@ export function getCommandControllerTests() {
         ctrl.processOrientation({ command: null, status: "NEUTRAL", isNeutral: true, priorityImmediate: false }, 0);
         ctrl.setHoldActive(true);
 
-        const fwd = { command: "ADELANTE", status: "ACTIVE", isNeutral: false, priorityImmediate: false, gestureLabel: "Δβ -15°" };
+        const fwd = { command: "ADELANTE", status: "ACTIVE", isNeutral: false, priorityImmediate: false, gestureLabel: "Δβ -22°" };
         assert.equal(ctrl.processOrientation(fwd, 1000).action, "CONFIRMING");
-        assert.equal(ctrl.processOrientation(fwd, 1180).action, "CONFIRMING");
-        assert.equal(sent.length, 0, "No debe enviar antes de 250 ms");
+        assert.equal(ctrl.processOrientation(fwd, 1300).action, "CONFIRMING");
+        assert.equal(sent.length, 0, "No debe enviar antes de 450 ms");
 
-        assert.equal(ctrl.processOrientation(fwd, 1260).action, "DISPATCHED");
+        assert.equal(ctrl.processOrientation(fwd, 1460).action, "DISPATCHED");
         assert.equal(sent.length, 1);
         assert.equal(sent[0].id_comando, 1);
         assert.ok(sent[0].origen.length <= 30, "origen debe respetar max_length=30 del backend");
 
         // Muestras repetidas -> 0 ráfagas
-        assert.equal(ctrl.processOrientation(fwd, 1320).action, "HOLD_ACTIVE");
+        assert.equal(ctrl.processOrientation(fwd, 1600).action, "HOLD_ACTIVE");
         assert.equal(sent.length, 1);
 
-        // Soltar botón de habilitación mantenida -> desarma y envía DETENER
+        // Soltar botón de habilitación mantenida -> desarma y envía DETENER inmediato (0 ms)
         ctrl.setHoldActive(false);
         assert.equal(ctrl.armed, false);
         assert.equal(sent.length, 2);
@@ -151,11 +151,11 @@ export function getCommandControllerTests() {
 
         const move = { command: "MOVER_IZQUIERDA", status: "ACTIVE", isNeutral: false, priorityImmediate: false, gestureLabel: "Cabina" };
         ctrl.processOrientation(move, 100);
-        ctrl.processOrientation(move, 360);
+        ctrl.processOrientation(move, 560);
         assert.equal(sent.length, 1);
 
         // Pérdida de lecturas de sensores -> desarma y envía STOP
-        ctrl.setSensorHealth(false, "Datos atrasados > 700 ms");
+        ctrl.setSensorHealth(false, "Datos atrasados > 750 ms");
         assert.equal(ctrl.armed, false);
         assert.equal(ctrl.getSnapshot().systemState, "ERROR");
         assert.equal(sent.length, 2);
@@ -163,10 +163,10 @@ export function getCommandControllerTests() {
 
         // Restaurar sensores, rearmar y probar caída WSS + reconexión sin replay
         ctrl.setSensorHealth(true);
-        ctrl.processOrientation({ command: null, status: "NEUTRAL", isNeutral: true, priorityImmediate: false }, 500);
+        ctrl.processOrientation({ command: null, status: "NEUTRAL", isNeutral: true, priorityImmediate: false }, 1500);
         ctrl.setHoldActive(true);
-        ctrl.processOrientation(move, 600);
-        ctrl.processOrientation(move, 860);
+        ctrl.processOrientation(move, 1600);
+        ctrl.processOrientation(move, 2060);
         assert.equal(sent.length, 3);
 
         ctrl.setChannelHealth({ wsAvailable: false });
@@ -179,11 +179,11 @@ export function getCommandControllerTests() {
         assert.equal(sent.length, 4, "Cero reproducción de comandos al reconectar");
 
         // Error HTTP desarma sin simular éxito
-        ctrl.processOrientation({ command: null, status: "NEUTRAL", isNeutral: true, priorityImmediate: false }, 1000);
+        ctrl.processOrientation({ command: null, status: "NEUTRAL", isNeutral: true, priorityImmediate: false }, 3000);
         ctrl.setHoldActive(true);
         failHttp = true;
-        ctrl.processOrientation(move, 1100);
-        ctrl.processOrientation(move, 1360);
+        ctrl.processOrientation(move, 3100);
+        ctrl.processOrientation(move, 3560);
         await new Promise((r) => setTimeout(r, 30));
         assert.equal(ctrl.armed, false);
         assert.equal(ctrl.lastHttpResult.ok, false);
@@ -205,7 +205,7 @@ export function getCommandControllerTests() {
 
         const fwd = { command: "ADELANTE", status: "ACTIVE", isNeutral: false, priorityImmediate: false, gestureLabel: "Adelante" };
         ctrl.processOrientation(fwd, 100);
-        ctrl.processOrientation(fwd, 360);
+        ctrl.processOrientation(fwd, 560);
         assert.equal(ctrl.getSnapshot().systemState, "ENVIANDO");
 
         // STOP prioritario antes de que llegue la respuesta lenta

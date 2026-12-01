@@ -12,43 +12,43 @@ import { ShakeEngine } from "../js/shake-engine.js";
 export function getShakeEngineTests() {
   return [
     {
-      name: "Sacudida vertical ARRIBA (impulso +6.5 m/s² y frenado -3.5 m/s² en 160 ms) => 07 SUBIR_BRAZO sin doble conteo",
+      name: "Sacudida vertical ARRIBA (impulso +7.5 m/s² y frenado -4.0 m/s² en 160 ms) => 07 SUBIR_BRAZO sin doble conteo",
       fn: (assert) => {
         const shake = new ShakeEngine();
 
-        const p1 = shake.processSample({ worldZ: 6.5, timestampMs: 1000 });
+        const p1 = shake.processSample({ worldZ: 7.5, timestampMs: 1000 });
         assert.equal(p1.state, "PHASE1_UP");
         assert.equal(p1.triggeredCommand, null);
         assert.equal(p1.suspendOrientation, true, "Debe suspender orientación durante reconocimiento");
 
         // Frenado en 160 ms (dentro de ventana 100–300 ms)
-        const p2 = shake.processSample({ worldZ: -3.5, timestampMs: 1160 });
+        const p2 = shake.processSample({ worldZ: -4.0, timestampMs: 1160 });
         assert.equal(p2.triggeredCommand, "SUBIR_BRAZO");
         assert.equal(p2.state, "PULSE_ACTIVE");
 
-        // Rebote fuerte durante pulso (t=1350) y bloqueo (t=1700) JAMÁS debe volver a disparar
-        const reb1 = shake.processSample({ worldZ: -7.5, timestampMs: 1350 });
+        // Rebote fuerte durante pulso (t=1400) y bloqueo (t=2000) JAMÁS debe volver a disparar
+        const reb1 = shake.processSample({ worldZ: -8.5, timestampMs: 1400 });
         assert.equal(reb1.triggeredCommand, null, "Bloqueo debe evitar doble conteo durante pulso");
 
-        // Fin del pulso simulado 500 ms (1160 + 500 = 1660) -> pasa a LOCKOUT hasta 1960
-        const endPulse = shake.processSample({ worldZ: 6.8, timestampMs: 1680 });
-        assert.equal(endPulse.pulseJustEnded, true, "Debe señalar fin de pulso simulado de 500 ms");
+        // Fin del pulso simulado 600 ms (1160 + 600 = 1760) -> pasa a LOCKOUT hasta 2360
+        const endPulse = shake.processSample({ worldZ: 7.8, timestampMs: 1780 });
+        assert.equal(endPulse.pulseJustEnded, true, "Debe señalar fin de pulso simulado de 600 ms");
         assert.equal(endPulse.state, "LOCKOUT");
-        assert.equal(endPulse.triggeredCommand, null, "No debe re-disparar en bloqueo 800 ms");
+        assert.equal(endPulse.triggeredCommand, null, "No debe re-disparar en bloqueo 1200 ms");
 
-        // Tras 800 ms (t=2000) vuelve a IDLE limpio
-        const ready = shake.processSample({ worldZ: 0.2, timestampMs: 2000 });
+        // Tras 1200 ms (t=2400) vuelve a IDLE limpio
+        const ready = shake.processSample({ worldZ: 0.2, timestampMs: 2400 });
         assert.equal(ready.state, "IDLE");
         assert.equal(ready.suspendOrientation, false);
       },
     },
     {
-      name: "Sacudida vertical ABAJO (impulso -6.2 m/s² y frenado +3.2 m/s² en 200 ms) => 08 BAJAR_BRAZO",
+      name: "Sacudida vertical ABAJO (impulso -7.4 m/s² y frenado +4.0 m/s² en 200 ms) => 08 BAJAR_BRAZO",
       fn: (assert) => {
         const shake = new ShakeEngine();
-        assert.equal(shake.processSample({ worldZ: -6.2, timestampMs: 2000 }).state, "PHASE1_DOWN");
+        assert.equal(shake.processSample({ worldZ: -7.4, timestampMs: 2000 }).state, "PHASE1_DOWN");
 
-        const trig = shake.processSample({ worldZ: 3.2, timestampMs: 2200 });
+        const trig = shake.processSample({ worldZ: 4.0, timestampMs: 2200 });
         assert.equal(trig.triggeredCommand, "BAJAR_BRAZO");
         assert.equal(trig.state, "PULSE_ACTIVE");
       },

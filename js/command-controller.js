@@ -48,10 +48,15 @@ export class CommandController {
     this.requiresNeutralReset = true; // Exige postura neutral antes de armar o tras sacudida
     this.orientationSuspended = false;
 
-    // Temporizador de confirmación estable (250 ms inicial ajustable)
+    // Temporizadores tranquilos anti-ráfagas (450 ms confirmación, 220 ms neutral, 650 ms pausa WSS)
     this.stableConfirmMs = SAFETY_DEFAULTS.STABLE_CONFIRM_MS;
+    this.neutralStopDebounceMs = SAFETY_DEFAULTS.NEUTRAL_STOP_DEBOUNCE_MS;
+    this.minDispatchGapMs = SAFETY_DEFAULTS.MIN_DISPATCH_GAP_MS;
     this.candidateCommand = null;
     this.candidateSinceMs = null;
+    this.neutralSinceMs = null;
+    this.lastDispatchMs = -Infinity;
+    this.confirmProgress = { active: false, command: null, elapsedMs: 0, thresholdMs: this.stableConfirmMs, percent: 0 };
 
     // Estado de despacho y trazabilidad separada en 4 etapas
     this.activeCommand = "DETENER";
@@ -241,6 +246,20 @@ export class CommandController {
   clearTimers() {
     this.candidateCommand = null;
     this.candidateSinceMs = null;
+    this.neutralSinceMs = null;
+    this.confirmProgress = { active: false, command: null, elapsedMs: 0, thresholdMs: this.stableConfirmMs, percent: 0 };
+  }
+
+  setConfirmProgress(command, elapsedMs, thresholdMs) {
+    const safeThresh = Math.max(1, thresholdMs);
+    const clamped = Math.max(0, Math.min(elapsedMs, safeThresh));
+    this.confirmProgress = {
+      active: true,
+      command,
+      elapsedMs: Math.round(clamped),
+      thresholdMs: Math.round(safeThresh),
+      percent: Math.min(100, Math.round((clamped / safeThresh) * 100)),
+    };
   }
 
   /**
@@ -306,21 +325,33 @@ export class CommandController {
       return { action: "HOLD_STOP", command: "DETENER" };
     }
 
-    // 2. Postura neutral => detener movimiento activo (0 ráfagas si ya está en DETENER)
+    // 2. Postura neutral => detener movimiento activo tras breve debounce estable (220 ms, sin rebotes)
     if (oriEval.isNeutral || !oriEval.command) {
-      this.clearTimers();
+      this.candidateCommand = null;
+      this.candidateSinceMs = null;
       if (this.activeCommand !== "DETENER") {
+        if (this.neutralSinceMs === null) {
+          this.neutralSinceMs = timestampMs;
+        }
+        const neutralElapsed = timestampMs - this.neutralSinceMs;
+        if (neutralElapsed < this.neutralStopDebounceMs) {
+          this.setConfirmProgress("DETENER", neutralElapsed, this.neutralStopDebounceMs);
+          return { action: "CONFIRMING_NEUTRAL_STOP", elapsedMs: Math.round(neutralElapsed) };
+        }
+        this.clearTimers();
         this.triggerDispatch("DETENER", {
           isPriorityStop: true,
-          reason: "Retorno a postura neutral",
+          reason: `Retorno estable a posición neutral (${Math.round(neutralElapsed)} ms)`,
           timestampMs,
         });
         return { action: "DISPATCH_NEUTRAL_STOP", command: "DETENER" };
       }
+      this.clearTimers();
       return { action: "IDLE_NEUTRAL" };
     }
 
-    // 3. Gesto de orientación activo (01..06): confirmar estabilidad >= 250 ms
+    // 3. Gesto de orientación activo (01..06): confirmar estabilidad >= 450 ms + pausa WSS tranquila
+    this.neutralSinceMs = null;
     const targetCmd = oriEval.command;
     if (this.activeCommand === targetCmd) {
       this.clearTimers();
@@ -330,11 +361,13 @@ export class CommandController {
     if (this.candidateCommand !== targetCmd) {
       this.candidateCommand = targetCmd;
       this.candidateSinceMs = timestampMs;
+      this.setConfirmProgress(targetCmd, 0, this.stableConfirmMs);
       return { action: "CONFIRMING", candidate: targetCmd, elapsedMs: 0, thresholdMs: this.stableConfirmMs };
     }
 
     const elapsed = timestampMs - (this.candidateSinceMs ?? timestampMs);
     if (elapsed < this.stableConfirmMs) {
+      this.setConfirmProgress(targetCmd, elapsed, this.stableConfirmMs);
       return {
         action: "CONFIRMING",
         candidate: targetCmd,
@@ -343,7 +376,15 @@ export class CommandController {
       };
     }
 
+    // Pausa tranquila entre cambios en el WebSocket (evita ráfagas al pasar de un gesto a otro)
+    const sinceLastDispatch = timestampMs - this.lastDispatchMs;
+    if (Number.isFinite(sinceLastDispatch) && sinceLastDispatch < this.minDispatchGapMs) {
+      this.setConfirmProgress(targetCmd, this.stableConfirmMs, this.stableConfirmMs);
+      return { action: "PACING_COOLDOWN", candidate: targetCmd, remainingMs: Math.round(this.minDispatchGapMs - sinceLastDispatch) };
+    }
+
     this.clearTimers();
+    this.lastDispatchMs = timestampMs;
     this.triggerDispatch(targetCmd, {
       isPriorityStop: false,
       reason: `Orientación estable (${Math.round(elapsed)} ms): ${oriEval.gestureLabel}`,
@@ -651,6 +692,7 @@ export class CommandController {
       armBlockReason: this.armBlockReason,
       activeCommand: this.activeCommand,
       candidateCommand: this.candidateCommand,
+      confirmProgress: { ...this.confirmProgress },
       stableConfirmMs: this.stableConfirmMs,
       lastRequested: this.lastRequested ? { ...this.lastRequested } : null,
       lastHttpResult: this.lastHttpResult ? { ...this.lastHttpResult } : null,

@@ -227,62 +227,94 @@ export class OrientationEngine {
 
     const activeAxes = [];
 
-    // Beta relativo: inclinar la parte superior del teléfono hacia adelante reduce beta (Δβ <= -10°) => ADELANTE
+    // Beta relativo: inclinar hacia adelante => 01 ADELANTE, hacia atrás => 02 ATRAS
     if (relBeta <= -betaFwdThresh) {
       activeAxes.push({
         axis: "BETA",
         command: "ADELANTE",
-        label: `Inclinación adelante (Δβ ${relative.beta}°)`,
+        excess: Math.abs(relBeta) - betaFwdThresh,
+        magnitude: Math.abs(relBeta),
+        label: `Inclinar adelante (Δβ ${relative.beta}°)`,
       });
     } else if (relBeta >= betaBwdThresh) {
       activeAxes.push({
         axis: "BETA",
         command: "ATRAS",
-        label: `Inclinación atrás (Δβ +${relative.beta}°)`,
+        excess: Math.abs(relBeta) - betaBwdThresh,
+        magnitude: Math.abs(relBeta),
+        label: `Inclinar atrás (Δβ +${relative.beta}°)`,
       });
     }
 
-    // Gamma relativo: inclinar a izquierda (Δγ <= -10°) / derecha (Δγ >= +10°) => giro de orugas
+    // Gamma relativo: inclinar izquierda / derecha => giro de orugas (03 / 04)
     if (relGamma <= -gammaLeftThresh) {
       activeAxes.push({
         axis: "GAMMA",
         command: "GIRAR_IZQUIERDA",
+        excess: Math.abs(relGamma) - gammaLeftThresh,
+        magnitude: Math.abs(relGamma),
         label: `Orugas izquierda (Δγ ${relative.gamma}°)`,
       });
     } else if (relGamma >= gammaRightThresh) {
       activeAxes.push({
         axis: "GAMMA",
         command: "GIRAR_DERECHA",
+        excess: Math.abs(relGamma) - gammaRightThresh,
+        magnitude: Math.abs(relGamma),
         label: `Orugas derecha (Δγ +${relative.gamma}°)`,
       });
     }
 
-    // Alpha relativo circular (359°/0°): rotación direccional de cabina (sin prometer ángulo físico exacto)
+    // Alpha relativo circular (359°/0°): rotar eje horizontal => girar cabina izq/der (05 / 06)
     if (relAlpha >= alphaLeftThresh) {
       activeAxes.push({
         axis: "ALPHA",
         command: "MOVER_IZQUIERDA",
+        excess: Math.abs(relAlpha) - alphaLeftThresh,
+        magnitude: Math.abs(relAlpha),
         label: `Cabina izquierda (Δα +${relative.alpha}° · giro direccional)`,
       });
     } else if (relAlpha <= -alphaRightThresh) {
       activeAxes.push({
         axis: "ALPHA",
         command: "MOVER_DERECHA",
+        excess: Math.abs(relAlpha) - alphaRightThresh,
+        magnitude: Math.abs(relAlpha),
         label: `Cabina derecha (Δα ${relative.alpha}° · giro direccional)`,
       });
     }
 
-    // 4. Conflicto multi-eje simultáneo => DETENER prioritario (un solo movimiento activo)
+    // 4. Manejo inteligente de 2+ ejes: si uno domina claramente, elegir el dominante para evitar cortes;
+    //    si ambos están fuertemente inclinados en magnitudes similares -> CONFLICTO => DETENER.
     if (activeAxes.length > 1) {
-      const names = activeAxes.map((a) => a.command).join(" + ");
-      this.prevCommand = "DETENER";
+      activeAxes.sort((a, b) => b.excess - a.excess);
+      const first = activeAxes[0];
+      const second = activeAxes[1];
+      const isClearDominant = first.excess >= second.excess * 1.45 + 5;
+
+      if (!isClearDominant) {
+        const names = activeAxes.map((a) => a.command).join(" + ");
+        this.prevCommand = "DETENER";
+        return {
+          command: "DETENER",
+          status: "CONFLICT",
+          priorityImmediate: true,
+          isNeutral: false,
+          gestureLabel: `Conflicto multi-eje (${names}) → DETENER`,
+          reason: `Conflicto simultáneo en ${activeAxes.length} ejes (${names}) resuelto con STOP`,
+          raw,
+          relative,
+        };
+      }
+
+      this.prevCommand = first.command;
       return {
-        command: "DETENER",
-        status: "CONFLICT",
-        priorityImmediate: true,
+        command: first.command,
+        status: "ACTIVE",
+        priorityImmediate: false,
         isNeutral: false,
-        gestureLabel: `Conflicto multi-eje (${names}) → DETENER`,
-        reason: `Conflicto simultáneo en ${activeAxes.length} ejes (${names}) resuelto con STOP`,
+        gestureLabel: first.label,
+        reason: first.label,
         raw,
         relative,
       };
@@ -336,3 +368,18 @@ export function evaluateOrientationPure(sample, options = {}) {
   const result = engine.evaluate(sample);
   return { ...result, nextPrevCommand: engine.prevCommand };
 }
+
+/**
+ * Los 9 movimientos exactos de la guía visual de la Práctica 5.2 (Electrónica Sensorial IoT).
+ */
+export const SENSOR_MOVEMENT_CARDS = Object.freeze([
+  Object.freeze({ id: "01", command: "ADELANTE",        emoji: "⬆️", title: "Avanzar",       move: "Inclinar hacia adelante",   sensor: "Beta (β)" }),
+  Object.freeze({ id: "02", command: "ATRAS",           emoji: "⬇️", title: "Retroceder",    move: "Inclinar hacia atrás",      sensor: "Beta (β)" }),
+  Object.freeze({ id: "03", command: "GIRAR_IZQUIERDA", emoji: "⬅️", title: "Orugas Izq.",   move: "Inclinar a la izquierda",   sensor: "Gamma (γ)" }),
+  Object.freeze({ id: "04", command: "GIRAR_DERECHA",   emoji: "➡️", title: "Orugas Der.",   move: "Inclinar a la derecha",     sensor: "Gamma (γ)" }),
+  Object.freeze({ id: "05", command: "MOVER_IZQUIERDA", emoji: "↩️", title: "Cabina Izq.",   move: "Rotar a la izquierda",      sensor: "Alpha (α)" }),
+  Object.freeze({ id: "06", command: "MOVER_DERECHA",   emoji: "↪️", title: "Cabina Der.",   move: "Rotar a la derecha",        sensor: "Alpha (α)" }),
+  Object.freeze({ id: "07", command: "SUBIR_BRAZO",     emoji: "🔼", title: "Subir la pala", move: "Sacudir hacia arriba",      sensor: "Acel. ↑" }),
+  Object.freeze({ id: "08", command: "BAJAR_BRAZO",     emoji: "🔽", title: "Bajar la pala", move: "Sacudir hacia abajo",       sensor: "Acel. ↓" }),
+  Object.freeze({ id: "13", command: "DETENER",         emoji: "🛑", title: "Detener",       move: "Regresar a neutral",        sensor: "Neutral / STOP" }),
+]);

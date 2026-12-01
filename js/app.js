@@ -14,7 +14,7 @@ import {
   deriveWsBaseFromHttp,
 } from "./config.js";
 import { SensorManager } from "./sensor-manager.js";
-import { OrientationEngine } from "./orientation-engine.js";
+import { OrientationEngine, SENSOR_MOVEMENT_CARDS } from "./orientation-engine.js";
 import { ShakeEngine } from "./shake-engine.js";
 import { CommandController } from "./command-controller.js";
 import { ApiClient } from "./api-client.js";
@@ -80,6 +80,7 @@ class SensorIoTApp {
 
   async init() {
     this.ui.setRuntimeFields(this.runtimeConfig);
+    this.ui.initMovementGrid(SENSOR_MOVEMENT_CARDS);
     this.ui.updateAuthUser(this.apiClient.getAuthUser());
     this.ui.updateCalibrationStatus(this.orientationEngine.getCalibration());
     this.ui.renderControllerSnapshot(this.controller.getSnapshot());
@@ -110,6 +111,7 @@ class SensorIoTApp {
     const oriEval = this.orientationEngine.evaluate(sample);
     this.ui.renderOrientation(oriEval);
     this.controller.processOrientation(oriEval, sample.timestampMs);
+    this.ui.renderConfirmAndGrid(this.controller.getSnapshot(), oriEval.command);
   }
 
   handleMotionSample(motion) {
@@ -239,12 +241,12 @@ class SensorIoTApp {
     const baseTs = performance.now();
     this.ui.log("info", `[SIM LOCAL] Inyectando sacudida vertical ${direction} (impulso + frenado 180 ms)...`);
 
-    // Fase 1: impulso inicial >= 5 m/s²
+    // Fase 1: impulso inicial >= 6.5 m/s²
     this.handleMotionSample({
       ax: 0,
       ay: 0,
-      az: sign * 7.2,
-      worldZ: sign * 7.2,
+      az: sign * 8.2,
+      worldZ: sign * 8.2,
       accelerationSource: "desktop-sim",
       timestampMs: baseTs,
     });
@@ -256,8 +258,8 @@ class SensorIoTApp {
       this.handleMotionSample({
         ax: 0,
         ay: 0,
-        az: -sign * 4.2,
-        worldZ: -sign * 4.2,
+        az: -sign * 4.6,
+        worldZ: -sign * 4.6,
         accelerationSource: "desktop-sim",
         timestampMs: tBrake,
       });
@@ -433,22 +435,22 @@ class SensorIoTApp {
       this.orientationEngine.resetFilter();
       this.orientationEngine.calibrate({ alpha: 359, beta: 0, gamma: 0 });
       this.ui.updateCalibrationStatus(this.orientationEngine.getCalibration());
-      this.simState = { alpha: 18, beta: 0, gamma: 0 };
-      if (this.ui.el.simAlpha) this.ui.el.simAlpha.value = "18";
-      if (this.ui.el.simAlphaVal) this.ui.el.simAlphaVal.textContent = "18°";
-      this.ui.log("info", "[SIM LOCAL] Prueba circular: calibrado en 359° y girado a 18° (Δα = +19° sin salto de 341°).");
+      this.simState = { alpha: 28, beta: 0, gamma: 0 };
+      if (this.ui.el.simAlpha) this.ui.el.simAlpha.value = "28";
+      if (this.ui.el.simAlphaVal) this.ui.el.simAlphaVal.textContent = "28°";
+      this.ui.log("info", "[SIM LOCAL] Prueba circular: calibrado en 359° y girado a 28° (Δα = +29° sin salto de 331°).");
     });
 
     this.ui.el.simBtnShakeUp?.addEventListener("click", () => this.injectSimulatedShake("UP"));
     this.ui.el.simBtnShakeDown?.addEventListener("click", () => this.injectSimulatedShake("DOWN"));
     this.ui.el.simBtnConflict?.addEventListener("click", () => {
       if (!this.ensureDesktopSimulatorLoop()) return;
-      this.simState = { alpha: 0, beta: -22, gamma: 22 };
-      if (this.ui.el.simBeta) this.ui.el.simBeta.value = "-22";
-      if (this.ui.el.simGamma) this.ui.el.simGamma.value = "22";
-      if (this.ui.el.simBetaVal) this.ui.el.simBetaVal.textContent = "-22°";
-      if (this.ui.el.simGammaVal) this.ui.el.simGammaVal.textContent = "22°";
-      this.ui.log("warn", "[SIM LOCAL] Inyectando conflicto simultáneo β=-22° y γ=+22° -> debe disparar DETENER.");
+      this.simState = { alpha: 0, beta: -32, gamma: 32 };
+      if (this.ui.el.simBeta) this.ui.el.simBeta.value = "-32";
+      if (this.ui.el.simGamma) this.ui.el.simGamma.value = "32";
+      if (this.ui.el.simBetaVal) this.ui.el.simBetaVal.textContent = "-32°";
+      if (this.ui.el.simGammaVal) this.ui.el.simGammaVal.textContent = "32°";
+      this.ui.log("warn", "[SIM LOCAL] Inyectando conflicto simultáneo β=-32° y γ=+32° -> debe disparar DETENER.");
     });
     this.ui.el.simBtnStale?.addEventListener("click", () => {
       this.stopDesktopSimulator();
