@@ -1,0 +1,12 @@
+# Archivos del sistema y editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+*.log
+
+# Secretos y variables locales (nunca subir al repositorio)
+.env
+.env.*
+*.pem
+*.key
