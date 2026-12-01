@@ -234,7 +234,7 @@
               </div>
             </div>
 
-            <!-- BOTONES PRINCIPALES DE SEGURIDAD: HABILITACIÓN MANTENIDA + DETENER -->
+            <!-- BOTONES PRINCIPALES DE SEGURIDAD: HABILITACIÓN MANTENIDA + DETENER + MANOS LIBRES -->
             <div class="row g-2 align-items-stretch pt-2 border-top" style="border-color: rgba(244, 114, 182, 0.24) !important;">
               <div class="col-12 col-md-7">
                 <button id="btn-hold-enable" type="button" class="btn btn-hold-deadman w-100 h-100 py-3" aria-pressed="false">
@@ -245,6 +245,12 @@
               <div class="col-12 col-md-5">
                 <button id="btn-priority-stop" type="button" class="btn btn-stop-priority w-100 h-100 py-3">
                   <i class="bi bi-octagon-fill me-2"></i>DETENER PRIORITARIO (Espacio / Esc)
+                </button>
+              </div>
+              <div class="col-12">
+                <button id="btn-continuous-arm" type="button" class="btn btn-arm-handsfree w-100 py-2" aria-pressed="false">
+                  <i class="bi bi-shield-check me-2"></i>
+                  <span id="lbl-continuous-arm">ARMAR MANOS LIBRES (para rotar cabina α y sacudir pala ↑↓)</span>
                 </button>
               </div>
             </div>
@@ -384,39 +390,39 @@
                 <div class="row g-2">
                   <div class="col-6">
                     <label for="range-track-dz" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Zona muerta orugas</span><span id="val-track-dz" style="color: #be185d;">18°</span>
+                      <span>Zona muerta orugas</span><span id="val-track-dz" style="color: #be185d;">22°</span>
                     </label>
-                    <input id="range-track-dz" type="range" class="form-range" min="8" max="32" step="1" value="18" />
+                    <input id="range-track-dz" type="range" class="form-range" min="10" max="34" step="1" value="22" />
                   </div>
                   <div class="col-6">
                     <label for="range-cabin-dz" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Zona muerta cabina</span><span id="val-cabin-dz" style="color: #7e22ce;">25°</span>
+                      <span>Zona muerta cabina</span><span id="val-cabin-dz" style="color: #7e22ce;">28°</span>
                     </label>
-                    <input id="range-cabin-dz" type="range" class="form-range" min="12" max="42" step="1" value="25" />
+                    <input id="range-cabin-dz" type="range" class="form-range" min="14" max="44" step="1" value="28" />
                   </div>
                   <div class="col-6">
                     <label for="range-stable-ms" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Estabilidad gesto</span><span id="val-stable-ms" style="color: #be185d;">450 ms</span>
+                      <span>Estabilidad gesto</span><span id="val-stable-ms" style="color: #be185d;">550 ms</span>
                     </label>
-                    <input id="range-stable-ms" type="range" class="form-range" min="150" max="800" step="25" value="450" />
+                    <input id="range-stable-ms" type="range" class="form-range" min="150" max="900" step="25" value="550" />
                   </div>
                   <div class="col-6">
                     <label for="range-shake-ms2" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Umbral sacudida</span><span id="val-shake-ms2" class="text-success">6.5 m/s²</span>
+                      <span>Umbral sacudida</span><span id="val-shake-ms2" class="text-success">4.8 m/s²</span>
                     </label>
-                    <input id="range-shake-ms2" type="range" class="form-range" min="3.5" max="11.0" step="0.5" value="6.5" />
+                    <input id="range-shake-ms2" type="range" class="form-range" min="3.0" max="10.0" step="0.2" value="4.8" />
                   </div>
                   <div class="col-6">
                     <label for="range-lockout-ms" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Bloqueo sacudida</span><span id="val-lockout-ms" class="text-secondary">1200 ms</span>
+                      <span>Bloqueo sacudida</span><span id="val-lockout-ms" class="text-secondary">1500 ms</span>
                     </label>
-                    <input id="range-lockout-ms" type="range" class="form-range" min="500" max="1800" step="50" value="1200" />
+                    <input id="range-lockout-ms" type="range" class="form-range" min="600" max="2000" step="50" value="1500" />
                   </div>
                   <div class="col-6">
                     <label for="range-pulse-ms" class="form-label small fw-bold d-flex justify-content-between mb-0">
-                      <span>Pulso simulado</span><span id="val-pulse-ms" class="text-secondary">600 ms</span>
+                      <span>Pulso simulado</span><span id="val-pulse-ms" class="text-secondary">700 ms</span>
                     </label>
-                    <input id="range-pulse-ms" type="range" class="form-range" min="250" max="1000" step="50" value="600" />
+                    <input id="range-pulse-ms" type="range" class="form-range" min="300" max="1200" step="50" value="700" />
                   </div>
                 </div>
                 <div class="d-flex flex-wrap gap-3 pt-2 mt-2 border-top small">
@@ -466,7 +472,7 @@
                 </div>
                 <div class="d-flex flex-wrap gap-1">
                   <button id="sim-btn-neutral" type="button" class="btn btn-xs btn-kawaii-soft py-1 px-2 small">Neutral (0°)</button>
-                  <button id="sim-btn-wrap" type="button" class="btn btn-xs btn-kawaii-soft py-1 px-2 small">Cruce α 359°→28°</button>
+                  <button id="sim-btn-wrap" type="button" class="btn btn-xs btn-kawaii-soft py-1 px-2 small">Cruce α 359°→31°</button>
                   <button id="sim-btn-shake-up" type="button" class="btn btn-xs btn-outline-success rounded-pill py-1 px-2 small fw-bold">↑ Sacudida Arriba (07)</button>
                   <button id="sim-btn-shake-down" type="button" class="btn btn-xs btn-outline-primary rounded-pill py-1 px-2 small fw-bold">↓ Sacudida Abajo (08)</button>
                   <button id="sim-btn-conflict" type="button" class="btn btn-xs btn-warning rounded-pill py-1 px-2 small fw-bold">Conflicto → STOP</button>

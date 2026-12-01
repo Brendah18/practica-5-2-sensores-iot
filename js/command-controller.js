@@ -38,6 +38,7 @@ export class CommandController {
     // Estado seguro inicial (5 estados explícitos: DESARMADO | LOCAL | ARMADO | ENVIANDO | ERROR)
     this.mode = "LOCAL"; // "LOCAL" | "REMOTE"
     this.holdActive = false;
+    this.continuousArm = false; // Permite armar seguro manos libres (para sacudidas ↑/↓ sin soltar por accidente)
     this.armed = false;
     this.errorFlag = false;
     this.lastErrorReason = null;
@@ -48,7 +49,7 @@ export class CommandController {
     this.requiresNeutralReset = true; // Exige postura neutral antes de armar o tras sacudida
     this.orientationSuspended = false;
 
-    // Temporizadores tranquilos anti-ráfagas (450 ms confirmación, 220 ms neutral, 650 ms pausa WSS)
+    // Temporizadores tranquilos anti-ráfagas (550 ms confirmación, 350 ms neutral, 900 ms pausa WSS)
     this.stableConfirmMs = SAFETY_DEFAULTS.STABLE_CONFIRM_MS;
     this.neutralStopDebounceMs = SAFETY_DEFAULTS.NEUTRAL_STOP_DEBOUNCE_MS;
     this.minDispatchGapMs = SAFETY_DEFAULTS.MIN_DISPATCH_GAP_MS;
@@ -152,6 +153,7 @@ export class CommandController {
     this.mode = target;
     this.armed = false;
     this.holdActive = false;
+    this.continuousArm = false;
     this.errorFlag = false;
     this.lastErrorReason = null;
     this.requiresNeutralReset = true;
@@ -183,6 +185,7 @@ export class CommandController {
       const wasArmed = this.armed;
       const hadActive = this.activeCommand && this.activeCommand !== "DETENER";
       this.holdActive = false;
+      this.continuousArm = false;
       this.armed = false;
       this.requiresNeutralReset = true;
       this.clearTimers();
@@ -229,6 +232,7 @@ export class CommandController {
       return { ok: false, reason: this.armBlockReason };
     }
 
+    this.continuousArm = false;
     this.armed = true;
     this.errorFlag = false;
     this.lastErrorReason = null;
@@ -238,6 +242,70 @@ export class CommandController {
     this.onLog(
       "success",
       `Control ${this.mode === "REMOTE" ? "REAL (REST+WSS)" : "LOCAL"} ARMADO (habilitación mantenida activa).`
+    );
+    this.emitState();
+    return { ok: true, armed: true };
+  }
+
+  /**
+   * Habilitación explícita continua (manos libres): exige sensores activos, postura NEUTRAL y API+WSS en remoto.
+   * Ideal en teléfono real para rotar cabina (α) y sacudir arriba/abajo (07/08) sin que se suelte el pulgar.
+   * Sigue desarmando y enviando DETENER al pulsar Desarmar, DETENER, ocultar pantalla o perder canal.
+   */
+  setContinuousArm(shouldArm) {
+    const want = Boolean(shouldArm);
+    if (!want) {
+      const wasArmed = this.armed;
+      const hadActive = this.activeCommand && this.activeCommand !== "DETENER";
+      this.continuousArm = false;
+      this.holdActive = false;
+      this.armed = false;
+      this.requiresNeutralReset = true;
+      this.clearTimers();
+      this.armBlockReason = "Control desarmado manualmente.";
+      if (wasArmed || hadActive) {
+        this.triggerDispatch("DETENER", {
+          isPriorityStop: true,
+          reason: "Desarme manual de control sensorial",
+          timestampMs: this.now(),
+          forceEvenIfDisarmed: this.mode === "REMOTE" && this.apiAvailable,
+        });
+      } else {
+        this.emitState();
+      }
+      return { ok: true, armed: false };
+    }
+
+    if (!this.sensorsHealthy) {
+      this.armBlockReason = "Activa los sensores primero antes de armar.";
+      this.onLog("warn", this.armBlockReason);
+      this.emitState();
+      return { ok: false, reason: this.armBlockReason };
+    }
+    if (this.mode === "REMOTE" && !this.canArmRemote()) {
+      this.armBlockReason = "Bloqueado envío real: API AWS y WSS deben estar en línea.";
+      this.onLog("error", this.armBlockReason);
+      this.emitState();
+      return { ok: false, reason: this.armBlockReason };
+    }
+    if (!this.lastKnownNeutral) {
+      this.armBlockReason = "Pon el teléfono en postura NEUTRAL (o pulsa Calibrar) antes de armar.";
+      this.onLog("warn", this.armBlockReason);
+      this.emitState();
+      return { ok: false, reason: this.armBlockReason };
+    }
+
+    this.continuousArm = true;
+    this.holdActive = false;
+    this.armed = true;
+    this.errorFlag = false;
+    this.lastErrorReason = null;
+    this.requiresNeutralReset = false;
+    this.armBlockReason = "";
+    this.clearTimers();
+    this.onLog(
+      "success",
+      `Control ${this.mode === "REMOTE" ? "REAL (REST+WSS)" : "LOCAL"} ARMADO (modo manos libres para los 9 movimientos).`
     );
     this.emitState();
     return { ok: true, armed: true };
@@ -285,7 +353,7 @@ export class CommandController {
     // Si estaba esperando neutral tras una sacudida o intento de armado inclinado:
     if (this.requiresNeutralReset && oriEval.isNeutral) {
       this.requiresNeutralReset = false;
-      if (this.holdActive && !this.armed && this.sensorsHealthy && (this.mode === "LOCAL" || this.canArmRemote())) {
+      if ((this.holdActive || this.continuousArm) && !this.armed && this.sensorsHealthy && (this.mode === "LOCAL" || this.canArmRemote())) {
         this.armed = true;
         this.errorFlag = false;
         this.armBlockReason = "";
@@ -405,13 +473,13 @@ export class CommandController {
       this.clearTimers();
     }
 
-    // Fin del pulso simulado de 500 ms -> solicitar DETENER y exigir neutral antes de rearmar orientación
+    // Fin del pulso simulado -> solicitar DETENER y exigir neutral antes de rearmar orientación
     if (shakeRes.pulseJustEnded) {
       this.requiresNeutralReset = true;
       if (this.activeCommand !== "DETENER") {
         this.triggerDispatch("DETENER", {
           isPriorityStop: true,
-          reason: "Fin de pulso simulado de sacudida (500 ms) · exige neutral para rearmar orientación",
+          reason: "Fin de pulso simulado de sacudida · exige neutral para rearmar orientación",
           timestampMs,
           forceEvenIfDisarmed: this.mode === "REMOTE" && this.apiAvailable,
         });
@@ -430,6 +498,7 @@ export class CommandController {
 
       this.requiresNeutralReset = true;
       this.clearTimers();
+      this.lastDispatchMs = timestampMs;
       this.triggerDispatch(shakeRes.triggeredCommand, {
         isPriorityStop: false,
         reason: shakeRes.detail || `Sacudida vertical: ${shakeRes.triggeredCommand}`,
@@ -470,6 +539,7 @@ export class CommandController {
     this.stopEpoch += 1;
     this.armed = false;
     this.holdActive = false;
+    this.continuousArm = false;
     this.requiresNeutralReset = true;
     this.clearTimers();
     this.triggerDispatch("DETENER", {
@@ -491,6 +561,7 @@ export class CommandController {
     this.stopEpoch += 1;
     this.armed = false;
     this.holdActive = false;
+    this.continuousArm = false;
     this.requiresNeutralReset = true;
     this.clearTimers();
 
@@ -600,6 +671,7 @@ export class CommandController {
       };
       this.armed = false;
       this.holdActive = false;
+      this.continuousArm = false;
       this.onLog("error", `[BLOQUEADO #${seq}] ${entry.etiqueta}: canal no disponible.`);
       this.emitState();
       return;
@@ -655,6 +727,7 @@ export class CommandController {
       if (!isPriorityStop) {
         this.armed = false;
         this.holdActive = false;
+        this.continuousArm = false;
         this.requiresNeutralReset = true;
         this.clearTimers();
         if (this.apiAvailable && err?.status !== 403 && err?.status !== 401) {
@@ -680,6 +753,7 @@ export class CommandController {
       mode: this.mode,
       armed: this.armed,
       holdActive: this.holdActive,
+      continuousArm: this.continuousArm,
       errorFlag: this.errorFlag,
       lastErrorReason: this.lastErrorReason,
       canArmRemote: this.canArmRemote(),

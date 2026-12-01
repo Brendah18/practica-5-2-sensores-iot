@@ -72,6 +72,7 @@ class SensorIoTApp {
     });
 
     this.latestOrientationRaw = null;
+    this.autoCalibratedHardware = false;
     this.desktopSimActive = false;
     this.desktopSimTimer = null;
     this.simState = { alpha: 0, beta: 0, gamma: 0 };
@@ -108,6 +109,27 @@ class SensorIoTApp {
     if (!this.controller.sensorsHealthy) {
       this.controller.setSensorHealth(true);
     }
+
+    // Auto-calibración neutral inicial al recibir la 1.ª lectura válida del teléfono real:
+    // centra α, β, γ en 0.0° de inmediato para que la brújula no bloquee el armado ni dispare giros solos.
+    if (
+      sample.source === "hardware" &&
+      !this.autoCalibratedHardware &&
+      Number.isFinite(sample.alpha) &&
+      Number.isFinite(sample.beta) &&
+      Number.isFinite(sample.gamma)
+    ) {
+      const calRes = this.orientationEngine.calibrate(sample);
+      if (calRes.ok) {
+        this.autoCalibratedHardware = true;
+        this.ui.updateCalibrationStatus(calRes.calibration);
+        this.ui.log(
+          "success",
+          "Auto-calibración neutral inicial aplicada (0.0°, 0.0°, 0.0°). Ya puedes armar el control."
+        );
+      }
+    }
+
     const oriEval = this.orientationEngine.evaluate(sample);
     this.ui.renderOrientation(oriEval);
     this.controller.processOrientation(oriEval, sample.timestampMs);
@@ -124,6 +146,10 @@ class SensorIoTApp {
     });
     this.ui.renderMotion(motion, shakeRes);
     this.controller.processShake(shakeRes, motion.timestampMs);
+    this.ui.renderConfirmAndGrid(
+      this.controller.getSnapshot(),
+      shakeRes.triggeredCommand || shakeRes.activeCommand
+    );
   }
 
   handleWsEvent(payload) {
@@ -241,25 +267,25 @@ class SensorIoTApp {
     const baseTs = performance.now();
     this.ui.log("info", `[SIM LOCAL] Inyectando sacudida vertical ${direction} (impulso + frenado 180 ms)...`);
 
-    // Fase 1: impulso inicial >= 6.5 m/s²
+    // Fase 1: impulso inicial >= 4.8 m/s²
     this.handleMotionSample({
       ax: 0,
       ay: 0,
-      az: sign * 8.2,
-      worldZ: sign * 8.2,
+      az: sign * 6.8,
+      worldZ: sign * 6.8,
       accelerationSource: "desktop-sim",
       timestampMs: baseTs,
     });
 
-    // Fase 2: frenado de signo opuesto a los 180 ms (dentro de ventana 100–300 ms)
+    // Fase 2: frenado de signo opuesto a los 180 ms (dentro de ventana 70–380 ms)
     window.setTimeout(() => {
       if (this.controller.mode !== "LOCAL") return;
       const tBrake = performance.now();
       this.handleMotionSample({
         ax: 0,
         ay: 0,
-        az: -sign * 4.6,
-        worldZ: -sign * 4.6,
+        az: -sign * 3.4,
+        worldZ: -sign * 3.4,
         accelerationSource: "desktop-sim",
         timestampMs: tBrake,
       });
@@ -270,6 +296,8 @@ class SensorIoTApp {
     // Activar / desactivar sensores (requestPermission directo en clic de usuario)
     this.ui.el.btnStartSensors?.addEventListener("click", async () => {
       this.stopDesktopSimulator();
+      this.autoCalibratedHardware = false;
+      this.orientationEngine.resetFilter();
       const res = await this.sensorManager.start();
       if (res.ok) {
         this.ui.log("success", "Listeners de orientación y aceleración activados (permiso concedido).");
@@ -280,6 +308,7 @@ class SensorIoTApp {
 
     this.ui.el.btnStopSensors?.addEventListener("click", () => {
       this.stopDesktopSimulator();
+      this.autoCalibratedHardware = false;
       this.sensorManager.stop("Sensores desactivados manualmente");
       this.orientationEngine.resetFilter();
       this.shakeEngine.reset();
@@ -340,6 +369,12 @@ class SensorIoTApp {
       });
       window.addEventListener("blur", releaseHold);
     }
+
+    // Armado explícito manos libres (facilita rotar cabina α y sacudir pala ↑↓ en teléfono real sin soltar el pulgar)
+    this.ui.el.btnContinuousArm?.addEventListener("click", () => {
+      const nextArm = !(this.controller.armed && this.controller.continuousArm);
+      this.controller.setContinuousArm(nextArm);
+    });
 
     // DETENER prioritario (botón y atajos Espacio / Esc)
     this.ui.el.btnPriorityStop?.addEventListener("click", () => {
@@ -435,26 +470,26 @@ class SensorIoTApp {
       this.orientationEngine.resetFilter();
       this.orientationEngine.calibrate({ alpha: 359, beta: 0, gamma: 0 });
       this.ui.updateCalibrationStatus(this.orientationEngine.getCalibration());
-      this.simState = { alpha: 28, beta: 0, gamma: 0 };
-      if (this.ui.el.simAlpha) this.ui.el.simAlpha.value = "28";
-      if (this.ui.el.simAlphaVal) this.ui.el.simAlphaVal.textContent = "28°";
-      this.ui.log("info", "[SIM LOCAL] Prueba circular: calibrado en 359° y girado a 28° (Δα = +29° sin salto de 331°).");
+      this.simState = { alpha: 31, beta: 0, gamma: 0 };
+      if (this.ui.el.simAlpha) this.ui.el.simAlpha.value = "31";
+      if (this.ui.el.simAlphaVal) this.ui.el.simAlphaVal.textContent = "31°";
+      this.ui.log("info", "[SIM LOCAL] Prueba circular: calibrado en 359° y girado a 31° (Δα = +32° sin salto de 328°).");
     });
 
     this.ui.el.simBtnShakeUp?.addEventListener("click", () => this.injectSimulatedShake("UP"));
     this.ui.el.simBtnShakeDown?.addEventListener("click", () => this.injectSimulatedShake("DOWN"));
     this.ui.el.simBtnConflict?.addEventListener("click", () => {
       if (!this.ensureDesktopSimulatorLoop()) return;
-      this.simState = { alpha: 0, beta: -32, gamma: 32 };
-      if (this.ui.el.simBeta) this.ui.el.simBeta.value = "-32";
-      if (this.ui.el.simGamma) this.ui.el.simGamma.value = "32";
-      if (this.ui.el.simBetaVal) this.ui.el.simBetaVal.textContent = "-32°";
-      if (this.ui.el.simGammaVal) this.ui.el.simGammaVal.textContent = "32°";
-      this.ui.log("warn", "[SIM LOCAL] Inyectando conflicto simultáneo β=-32° y γ=+32° -> debe disparar DETENER.");
+      this.simState = { alpha: 0, beta: -36, gamma: 36 };
+      if (this.ui.el.simBeta) this.ui.el.simBeta.value = "-36";
+      if (this.ui.el.simGamma) this.ui.el.simGamma.value = "36";
+      if (this.ui.el.simBetaVal) this.ui.el.simBetaVal.textContent = "-36°";
+      if (this.ui.el.simGammaVal) this.ui.el.simGammaVal.textContent = "36°";
+      this.ui.log("warn", "[SIM LOCAL] Inyectando conflicto simultáneo β=-36° y γ=+36° -> debe disparar DETENER.");
     });
     this.ui.el.simBtnStale?.addEventListener("click", () => {
       this.stopDesktopSimulator();
-      this.controller.setSensorHealth(false, "Simulación local: pérdida de lecturas de sensores (stale > 700 ms)");
+      this.controller.setSensorHealth(false, "Simulación local: pérdida de lecturas de sensores (stale > 900 ms)");
     });
     this.ui.el.simBtnWsDrop?.addEventListener("click", () => {
       this.controller.failSafeDisarm("Prueba de caída WSS simulada", { tryRemoteStop: false, markError: true });

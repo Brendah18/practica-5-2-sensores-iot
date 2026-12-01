@@ -230,6 +230,34 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   color: #fff;
 }
 
+.btn-arm-handsfree {
+  background: linear-gradient(135deg, #f5f3ff 0%, #fce7f3 100%);
+  color: #581c87;
+  border: 1.5px solid rgba(168, 85, 247, 0.5);
+  border-radius: 13px;
+  font-weight: 800;
+  font-size: 0.8rem;
+  transition: all 140ms ease;
+}
+
+.btn-arm-handsfree:hover {
+  background: linear-gradient(135deg, #ede9fe 0%, #fbcfe8 100%);
+  color: #4c1d95;
+  border-color: #a855f7;
+}
+
+.btn-arm-handsfree.is-armed {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #fff;
+  border-color: #047857;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+}
+
+.btn-arm-handsfree.is-armed:hover {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #fff;
+}
+
 /* Visualizador 3D del teléfono y ejes */
 .phone-stage {
   background: radial-gradient(circle at center, #2d144a 0%, #150926 100%);

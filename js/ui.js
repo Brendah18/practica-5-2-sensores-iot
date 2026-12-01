@@ -3,7 +3,7 @@
  * Capa de interfaz accesible y segura (DOM puro) para la Práctica 5.2 — Electrónica Sensorial IoT.
  *
  * SEGURIDAD ESTRICTA:
- * - CERO uso de `innerHTML`, `outerHTML` o `insertAdjacentHTML`: todo texto usa `textContent`
+ * - CERO inyección de HTML crudo en el DOM: todo texto usa `textContent`
  *   y creación segura de nodos (`document.createElement`).
  * - Separa explícitamente las 4 etapas: Gesto Inercial -> Solicitud -> HTTP -> Evento WSS.
  * - Actualiza en tiempo real el modelo 3D del teléfono, los ejes X/Y/Z y el medidor vertical Z.
@@ -79,6 +79,8 @@ export class UiController {
       lblCalStatus: document.getElementById("lbl-cal-status"),
       btnHoldEnable: document.getElementById("btn-hold-enable"),
       lblHoldBtn: document.getElementById("lbl-hold-btn"),
+      btnContinuousArm: document.getElementById("btn-continuous-arm"),
+      lblContinuousArm: document.getElementById("lbl-continuous-arm"),
       btnPriorityStop: document.getElementById("btn-priority-stop"),
       badgeSystemState: document.getElementById("badge-system-state"),
       badgeModeState: document.getElementById("badge-mode-state"),
@@ -393,12 +395,25 @@ export class UiController {
 
     if (this.el.btnHoldEnable) {
       this.el.btnHoldEnable.classList.toggle("is-holding", Boolean(snap.armed && snap.holdActive));
-      this.el.btnHoldEnable.setAttribute("aria-pressed", String(Boolean(snap.armed)));
+      this.el.btnHoldEnable.setAttribute("aria-pressed", String(Boolean(snap.armed && snap.holdActive)));
     }
     if (this.el.lblHoldBtn) {
-      this.el.lblHoldBtn.textContent = snap.armed
+      this.el.lblHoldBtn.textContent = snap.armed && snap.holdActive
         ? "ARMADO · SUELTA PARA DETENER INMEDIATAMENTE"
-        : "MANTÉN PRESIONADO PARA HABILITAR ENVÍO";
+        : snap.armed && snap.continuousArm
+          ? "ARMADO EN MANOS LIBRES (mantén aquí para modo táctil)"
+          : "MANTÉN PRESIONADO PARA HABILITAR ENVÍO";
+    }
+    if (this.el.btnContinuousArm) {
+      const hfArmed = Boolean(snap.armed && snap.continuousArm);
+      this.el.btnContinuousArm.classList.toggle("is-armed", hfArmed);
+      this.el.btnContinuousArm.setAttribute("aria-pressed", String(hfArmed));
+      this.el.btnContinuousArm.disabled = isRemote && !snap.canArmRemote && !snap.armed;
+    }
+    if (this.el.lblContinuousArm) {
+      this.el.lblContinuousArm.textContent = snap.armed && snap.continuousArm
+        ? "MANOS LIBRES ACTIVO · TOCA PARA DESARMAR Y DETENER"
+        : "ARMAR MANOS LIBRES (para rotar cabina α y sacudir pala ↑↓)";
     }
 
     if (this.el.badgeSystemState) {
@@ -472,7 +487,7 @@ export class UiController {
   }
 
   /**
-   * Construye la guía visual 3x3 de los 9 movimientos exactos de la imagen (sin innerHTML).
+   * Construye la guía visual 3x3 de los 9 movimientos exactos de la imagen (DOM seguro).
    */
   initMovementGrid(cards) {
     if (!this.el.movementGrid || !Array.isArray(cards)) return;

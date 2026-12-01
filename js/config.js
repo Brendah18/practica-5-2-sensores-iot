@@ -80,34 +80,34 @@ export const KNOWN_WS_EVENTS = Object.freeze([
  * Nota: `origen` en EjecutarMovimientoRequest tiene max_length = 30 en app/models/schemas.py.
  */
 export const SENSOR_DEFAULTS = Object.freeze({
-  // Orientación más tranquila y menos sensible (ajustable en UI)
-  TRACK_DEADZONE_DEG: 18,       // Orugas (beta / gamma) zona muerta tranquila 18°
-  TRACK_EXIT_DEG: 11,           // Histéresis salida orugas
-  CABIN_DEADZONE_DEG: 25,       // Cabina (alpha circular) zona muerta tranquila 25°
-  CABIN_EXIT_DEG: 16,           // Histéresis salida cabina
-  ORIENTATION_EMA_ALPHA: 0.22,  // Filtro EMA más suave contra temblor de mano
-  CONFLICT_MARGIN_DEG: 10,      // Solo conflicto si dos ejes están fuertemente inclinados a la vez
+  // Orientación ultra tranquila y poco sensible (evita disparos por temblor o movimientos involuntarios)
+  TRACK_DEADZONE_DEG: 22,       // Orugas (beta / gamma) zona muerta amplia 22°
+  TRACK_EXIT_DEG: 13,           // Histéresis salida orugas
+  CABIN_DEADZONE_DEG: 28,       // Cabina (alpha circular) zona muerta amplia 28°
+  CABIN_EXIT_DEG: 18,           // Histéresis salida cabina
+  ORIENTATION_EMA_ALPHA: 0.2,   // Filtro EMA suave contra vibraciones de la mano
+  CONFLICT_MARGIN_DEG: 10,      // Solo conflicto cuando dos ejes están fuertemente inclinados a la vez
   INVERT_BETA: false,           // Verificación de signos en teléfono real
   INVERT_GAMMA: false,
   INVERT_ALPHA: false,
 
-  // Sacudida vertical más firme y controlada (sin falsos disparos)
-  SHAKE_THRESHOLD_MS2: 6.5,     // Umbral firme 6.5 m/s² (ajustable desde 3.0)
-  SHAKE_BRAKE_RATIO: 0.45,      // Frenado opuesto mínimo (45% del umbral)
-  SHAKE_WINDOW_MIN_MS: 100,     // Ventana de frenado mínima 100 ms
-  SHAKE_WINDOW_MAX_MS: 300,     // Ventana de frenado máxima 300 ms
-  SHAKE_LOCKOUT_MS: 1200,       // Bloqueo anti-doble-conteo 1200 ms (WSS tranquilo)
-  SHAKE_PULSE_MS: 600,          // Pulso simulado 600 ms
+  // Sacudida vertical confiable en teléfonos reales (sin dobles disparos)
+  SHAKE_THRESHOLD_MS2: 4.8,     // Detectable tanto con aceleración lineal como con LPF gravedad
+  SHAKE_BRAKE_RATIO: 0.35,      // Frenado opuesto natural (~1.7 m/s²)
+  SHAKE_WINDOW_MIN_MS: 70,      // Ventana real de frenado 70–380 ms
+  SHAKE_WINDOW_MAX_MS: 380,
+  SHAKE_LOCKOUT_MS: 1500,       // Bloqueo amplio 1500 ms (evita doble disparo y mantiene WSS tranquilo)
+  SHAKE_PULSE_MS: 700,          // Pulso simulado claro 700 ms antes de DETENER
   GRAVITY_LPF_ALPHA: 0.86,      // Filtro pasa-bajas para estimar gravedad
 });
 
 export const SAFETY_DEFAULTS = Object.freeze({
   ORIGIN_TAG: "SENSORES-5.2",
   ORIGIN_STOP_TAG: "PRIORIDAD-DETENER",
-  STABLE_CONFIRM_MS: 450,       // Sostener gesto 450 ms antes de enviar (WSS tranquilo)
-  NEUTRAL_STOP_DEBOUNCE_MS: 220,// Regreso estable a neutral 220 ms antes de enviar DETENER
-  MIN_DISPATCH_GAP_MS: 650,     // Pausa mínima entre cambios de comando en WSS (STOP prioritario = 0 ms)
-  SENSOR_STALE_MS: 750,         // Datos atrasados / ausencia > 750 ms => STOP
+  STABLE_CONFIRM_MS: 550,       // Sostener inclinación 550 ms para confirmar (cero disparos accidentales)
+  NEUTRAL_STOP_DEBOUNCE_MS: 350,// Estabilidad en neutral 350 ms antes de enviar DETENER
+  MIN_DISPATCH_GAP_MS: 900,     // Ritmo tranquilo en WSS (~1 comando por segundo máx.; STOP botón = 0 ms)
+  SENSOR_STALE_MS: 900,         // Ausencia de lecturas > 900 ms => STOP
   FETCH_TIMEOUT_MS: 8000,
   HEALTH_POLL_INTERVAL_MS: 12000,
   WS_INITIAL_RECONNECT_MS: 1500,
